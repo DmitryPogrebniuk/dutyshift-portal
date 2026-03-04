@@ -1,0 +1,126 @@
+services:
+  nginx:
+    image: nginx:1.25-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8080:8080"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/certs:/etc/nginx/certs:ro
+      - nginx-logs:/var/log/nginx
+    depends_on:
+      - api
+      - web
+    restart: unless-stopped
+    networks:
+      - dutyshift
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-dutyshift}:${POSTGRES_PASSWORD:-dutyshift_secret}@postgres:5432/${POSTGRES_DB:-dutyshift}
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET}
+      JWT_ACCESS_EXPIRES_IN: ${JWT_ACCESS_EXPIRES_IN:-15m}
+      JWT_REFRESH_EXPIRES_IN: ${JWT_REFRESH_EXPIRES_IN:-7d}
+      APP_URL: ${APP_URL:-http://192.168.90.45}
+      FRONTEND_URL: ${FRONTEND_URL:-http://192.168.90.45}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-DutyShift <noreply@dutyshift.local>}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_GROUP_CHAT_ID: ${TELEGRAM_GROUP_CHAT_ID:-}
+      CUCM_API_KEY: ${CUCM_API_KEY:-}
+      CUCM_ALLOWED_IPS: ${CUCM_ALLOWED_IPS:-}
+      CUCM_FALLBACK_NUMBER: ${CUCM_FALLBACK_NUMBER:-}
+      BACKUP_DIR: /backups
+      AUDIT_LOG_RETENTION_DAYS: ${AUDIT_LOG_RETENTION_DAYS:-90}
+    volumes:
+      - api-logs:/app/apps/api/logs
+      - backups:/backups
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - dutyshift
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    restart: unless-stopped
+    networks:
+      - dutyshift
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-dutyshift}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-dutyshift_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-dutyshift}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-dutyshift}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - dutyshift
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - dutyshift
+
+  pgbackup:
+    image: postgres:16-alpine
+    environment:
+      PGHOST: postgres
+      PGUSER: ${POSTGRES_USER:-dutyshift}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-dutyshift_secret}
+      PGDATABASE: ${POSTGRES_DB:-dutyshift}
+      BACKUP_RETENTION_DAILY: ${BACKUP_RETENTION_DAILY:-30}
+    volumes:
+      - backups:/backups
+      - ./pgbackup/backup.sh:/backup.sh
+    command: sh -c "chmod +x /backup.sh && echo '0 3 * * * /backup.sh >> /var/log/backup.log 2>&1' | crontab - && crond -f -l 8"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - dutyshift
+
+volumes:
+  postgres-data:
+  redis-data:
+  backups:
+  api-logs:
+  nginx-logs:
+
+networks:
+  dutyshift:
+    driver: bridge

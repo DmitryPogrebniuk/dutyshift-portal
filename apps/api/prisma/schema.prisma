@@ -1,0 +1,190 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  SUPERADMIN
+  ADMIN
+  DUTY
+}
+
+enum ScheduleStatus {
+  PENDING
+  CONFIRMED
+  REJECTED
+}
+
+enum AuditLevel {
+  INFO
+  WARNING
+  ERROR
+  CRITICAL
+}
+
+enum AuditCategory {
+  AUTH
+  USERS
+  SCHEDULE
+  CALLS
+  TELEGRAM
+  EMAIL
+  SYSTEM
+  API
+}
+
+enum DutyAvailabilityStatus {
+  AVAILABLE
+  BUSY
+  TEMPORARILY_UNAVAILABLE
+}
+
+model User {
+  id                 String                 @id @default(uuid())
+  email              String                 @unique
+  passwordHash       String
+  firstName          String
+  lastName           String
+  middleName         String                 @default("")
+  fullName           String
+  position           String
+  phone              String?                @unique
+  role               UserRole               @default(DUTY)
+  color              String                 @default("#004990")
+  isActive           Boolean                @default(true)
+  availabilityStatus DutyAvailabilityStatus @default(AVAILABLE)
+  telegramId         String?                @unique
+  telegramUsername   String?
+  invitationToken    String?                @unique
+  invitationExpiry   DateTime?
+  passwordResetToken String?
+  passwordResetExpiry DateTime?
+  lastLoginAt        DateTime?
+  createdAt          DateTime               @default(now())
+  updatedAt          DateTime               @updatedAt
+
+  schedules      Schedule[]
+  blockedDates   BlockedDate[]
+  auditLogs      AuditLog[]
+  notifications  Notification[]
+  callsRouted    CallLog[]
+  apiKeys        ApiKey[]
+
+  @@map("users")
+}
+
+model Schedule {
+  id          String         @id @default(uuid())
+  userId      String
+  user        User           @relation(fields: [userId], references: [id])
+  date        DateTime       @db.Date
+  isPrimary   Boolean        @default(true)
+  status      ScheduleStatus @default(PENDING)
+  confirmedAt DateTime?
+  notes       String?
+  createdBy   String?
+  updatedBy   String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  @@unique([date, isPrimary], name: "unique_primary_per_date")
+  @@index([date])
+  @@index([userId])
+  @@map("schedules")
+}
+
+model BlockedDate {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  startDate   DateTime  @db.Date
+  endDate     DateTime  @db.Date
+  reason      String
+  approvedAt  DateTime?
+  approvedBy  String?
+  isApproved  Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@map("blocked_dates")
+}
+
+model CallLog {
+  id             String    @id @default(uuid())
+  callingParty   String
+  calledParty    String
+  routedTo       String?
+  routedUserId   String?
+  routedUser     User?     @relation(fields: [routedUserId], references: [id])
+  isFallback     Boolean   @default(false)
+  responseTimeMs Int?
+  rawRequest     Json?
+  timestamp      DateTime  @default(now())
+
+  @@index([timestamp])
+  @@map("call_logs")
+}
+
+model AuditLog {
+  id          String        @id @default(uuid())
+  level       AuditLevel    @default(INFO)
+  category    AuditCategory
+  event       String
+  userId      String?
+  user        User?         @relation(fields: [userId], references: [id])
+  ip          String?
+  description String
+  details     Json?
+  createdAt   DateTime      @default(now())
+
+  @@index([createdAt])
+  @@index([category])
+  @@index([userId])
+  @@map("audit_logs")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String?
+  user      User?            @relation(fields: [userId], references: [id])
+  type      String
+  event     String
+  payload   Json
+  status    String           @default("PENDING")
+  sentAt    DateTime?
+  error     String?
+  createdAt DateTime         @default(now())
+
+  @@index([userId])
+  @@index([status])
+  @@map("notifications")
+}
+
+model SystemConfig {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+  updatedBy String?
+
+  @@map("system_config")
+}
+
+model ApiKey {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id])
+  name        String
+  keyHash     String    @unique
+  scopes      String[]  @default(["read"])
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+  isActive    Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+
+  @@index([userId])
+  @@map("api_keys")
+}
