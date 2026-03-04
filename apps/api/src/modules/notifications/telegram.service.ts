@@ -8,16 +8,47 @@ import { format } from 'date-fns';
 import { uk } from 'date-fns/locale';
 
 let bot: Telegraf | null = null;
+let activeChatId = '';
 
 export const getTelegramBot = (): Telegraf | null => bot;
+export const isBotRunning = (): boolean => bot !== null;
 
-export const initTelegramBot = (): void => {
-  if (!config.telegram.botToken) {
-    console.warn('Telegram bot token not configured');
+/** Read telegram settings: DB takes priority over env */
+async function getTelegramSettings(): Promise<{ botToken: string; groupChatId: string }> {
+  const rows = await prisma.systemConfig.findMany({
+    where: { key: { in: ['telegram.bot_token', 'telegram.group_chat_id'] } },
+  });
+  const dbMap: Record<string, string> = {};
+  for (const r of rows) dbMap[r.key] = r.value;
+
+  return {
+    botToken: dbMap['telegram.bot_token'] || config.telegram.botToken,
+    groupChatId: dbMap['telegram.group_chat_id'] || config.telegram.groupChatId,
+  };
+}
+
+/** Stop current bot instance gracefully */
+export const stopTelegramBot = (): void => {
+  if (bot) {
+    try { bot.stop('RESTART'); } catch { /* ignore */ }
+    bot = null;
+    activeChatId = '';
+  }
+};
+
+/** (Re)start the bot — reads config from DB first */
+export const initTelegramBot = async (): Promise<void> => {
+  stopTelegramBot();
+
+  const { botToken, groupChatId } = await getTelegramSettings();
+
+  if (!botToken) {
+    console.warn('[Telegram] Bot token not configured — skipping init');
     return;
   }
 
-  bot = new Telegraf(config.telegram.botToken);
+  activeChatId = groupChatId;
+  bot = new Telegraf(botToken);
 
   // /start
   bot.start(async (ctx) => {
@@ -125,7 +156,7 @@ export const initTelegramBot = (): void => {
   bot.command('status_busy', async (ctx) => updateStatus(ctx, 'BUSY', 'Зайнятий 🔴'));
   bot.command('status_unavailable', async (ctx) => updateStatus(ctx, 'TEMPORARILY_UNAVAILABLE', 'Тимчасово недоступний ⚠️'));
 
-  bot.launch().catch(console.error);
+  bot.launch().catch((err) => console.error('[Telegram] Bot launch error:', err));
   console.log('✅ Telegram bot started');
 };
 
@@ -142,9 +173,11 @@ async function updateStatus(ctx: any, status: string, label: string): Promise<vo
 
 export const telegramService = {
   async sendToGroup(message: string): Promise<void> {
-    if (!bot || !config.telegram.groupChatId) return;
+    if (!bot) return;
+    const chatId = activeChatId;
+    if (!chatId) return;
     try {
-      await bot.telegram.sendMessage(config.telegram.groupChatId, message, {
+      await bot.telegram.sendMessage(chatId, message, {
         parse_mode: 'HTML',
       });
       await createAuditLog({
@@ -208,5 +241,9 @@ export const telegramService = {
 
   getBotInfo() {
     return bot ? bot.telegram.getMe() : null;
+  },
+
+  isRunning(): boolean {
+    return bot !== null;
   },
 };

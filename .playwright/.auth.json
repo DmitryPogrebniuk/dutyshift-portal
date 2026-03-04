@@ -1,0 +1,35 @@
+{
+  "cookies": [
+    {
+      "name": "accessToken",
+      "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjMmE4OWYwYy1lZjBkLTQyODYtOWNmOC05ZWZkODViMjkzMWEiLCJlbWFpbCI6ImFkbWluQGR1dHlzaGlmdC5sb2NhbCIsInJvbGUiOiJTVVBFUkFETUlOIiwiZnVsbE5hbWUiOiLQkNC00LzRltC90ZbRgdGC0YDQsNGC0L7RgCDQodC40YHRgtC10LzQvdC40LkiLCJpYXQiOjE3NzI2Mzk4NDEsImV4cCI6MTc3MjY0MDc0MX0.BeUpzkDuRIcqSglwV6MpLJI5aeOcEktQoG8-_-oQJHI",
+      "domain": "192.168.90.45",
+      "path": "/",
+      "expires": 1772640741.739052,
+      "httpOnly": true,
+      "secure": true,
+      "sameSite": "Lax"
+    },
+    {
+      "name": "refreshToken",
+      "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJjMmE4OWYwYy1lZjBkLTQyODYtOWNmOC05ZWZkODViMjkzMWEiLCJlbWFpbCI6ImFkbWluQGR1dHlzaGlmdC5sb2NhbCIsInJvbGUiOiJTVVBFUkFETUlOIiwiZnVsbE5hbWUiOiLQkNC00LzRltC90ZbRgdGC0YDQsNGC0L7RgCDQodC40YHRgtC10LzQvdC40LkiLCJpYXQiOjE3NzI2Mzk4NDEsImV4cCI6MTc3MzI0NDY0MX0.VS3YIKLyZCXYYhjTLLgAUmImljps7tH8jUmW_FqnjPg",
+      "domain": "192.168.90.45",
+      "path": "/",
+      "expires": 1773244641.739218,
+      "httpOnly": true,
+      "secure": true,
+      "sameSite": "Lax"
+    }
+  ],
+  "origins": [
+    {
+      "origin": "https://192.168.90.45",
+      "localStorage": [
+        {
+          "name": "dutyshift-auth",
+          "value": "{\"state\":{\"user\":{\"id\":\"c2a89f0c-ef0d-4286-9cf8-9efd85b2931a\",\"email\":\"admin@dutyshift.local\",\"passwordHash\":\"$2b$12$xfnZI.pzUlDb3OY4xeDsaeYyTqyUNA2zGvULg6.rUjG1NdmuHNRNG\",\"firstName\":\"Системний\",\"lastName\":\"Адміністратор\",\"middleName\":\"\",\"fullName\":\"Адміністратор Системний\",\"position\":\"Суперадміністратор\",\"phone\":\"+380000000000\",\"role\":\"SUPERADMIN\",\"color\":\"#004990\",\"isActive\":true,\"availabilityStatus\":\"AVAILABLE\",\"telegramId\":null,\"telegramUsername\":null,\"invitationToken\":null,\"invitationExpiry\":null,\"passwordResetToken\":null,\"passwordResetExpiry\":null,\"lastLoginAt\":\"2026-03-04T15:57:21.810Z\",\"createdAt\":\"2026-03-04T14:32:38.983Z\",\"updatedAt\":\"2026-03-04T15:57:21.813Z\"}},\"version\":0}"
+        }
+      ]
+    }
+  ]
+}

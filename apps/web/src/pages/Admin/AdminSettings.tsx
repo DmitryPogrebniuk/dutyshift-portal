@@ -1,21 +1,33 @@
 import React, { useState } from 'react';
-import { useQuery, useMutation } from '@tanstack/react-query';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../../utils/api';
 import toast from 'react-hot-toast';
 
 const AdminSettings: React.FC = () => {
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<'email' | 'telegram' | 'cucm' | 'escalation'>('email');
   const [config, setConfig] = useState<Record<string, string>>({});
   const [testEmail, setTestEmail] = useState('');
 
-  const { data, isLoading } = useQuery({
+  const { isLoading } = useQuery({
     queryKey: ['admin-config'],
     queryFn: () => api.get('/admin/config').then(r => { setConfig(r.data.data); return r.data.data; }),
   });
 
+  const { data: tgStatus, refetch: refetchTgStatus } = useQuery({
+    queryKey: ['telegram-status'],
+    queryFn: () => api.get('/admin/telegram-status').then(r => r.data),
+    enabled: activeTab === 'telegram',
+    refetchInterval: activeTab === 'telegram' ? 10000 : false,
+  });
+
   const saveMutation = useMutation({
     mutationFn: (updates: Record<string, string>) => api.put('/admin/config', updates),
-    onSuccess: () => toast.success('Налаштування збережено'),
+    onSuccess: () => {
+      toast.success('Налаштування збережено');
+      queryClient.invalidateQueries({ queryKey: ['telegram-status'] });
+      setTimeout(() => refetchTgStatus(), 1500);
+    },
     onError: () => toast.error('Помилка збереження'),
   });
 
@@ -35,7 +47,10 @@ const AdminSettings: React.FC = () => {
 
   const testTgMutation = useMutation({
     mutationFn: () => api.post('/admin/test/telegram'),
-    onSuccess: () => toast.success('Telegram повідомлення надіслано'),
+    onSuccess: (res) => {
+      toast.success(res.data.message || 'Повідомлення надіслано');
+      refetchTgStatus();
+    },
     onError: (err: any) => toast.error(err.response?.data?.message || 'Помилка Telegram'),
   });
 
@@ -119,20 +134,87 @@ const AdminSettings: React.FC = () => {
         {activeTab === 'telegram' && (
           <div className="space-y-4">
             <h3 className="font-semibold text-gray-800">Telegram Bot</h3>
+
+            {/* Bot status badge */}
+            <div className={`flex items-center gap-3 rounded-lg p-3 text-sm border ${
+              tgStatus?.running
+                ? 'bg-green-50 border-green-200 text-green-800'
+                : 'bg-gray-50 border-gray-200 text-gray-600'
+            }`}>
+              <span className={`w-2 h-2 rounded-full flex-shrink-0 ${tgStatus?.running ? 'bg-green-500' : 'bg-gray-400'}`} />
+              {tgStatus?.running
+                ? <>Бот активний — <strong>@{tgStatus.botInfo?.username}</strong> ({tgStatus.botInfo?.first_name})</>
+                : 'Бот не запущено. Збережіть токен та Chat ID нижче.'}
+            </div>
+
+            {/* How-to guide */}
+            <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 text-sm text-blue-800 space-y-1">
+              <p className="font-semibold">Як налаштувати:</p>
+              <ol className="list-decimal list-inside space-y-1 text-blue-700">
+                <li>Напишіть <a href="https://t.me/BotFather" target="_blank" rel="noreferrer" className="underline">@BotFather</a> → <code>/newbot</code> → отримайте токен</li>
+                <li>Додайте бота до вашої групи/каналу як адміністратора</li>
+                <li>Отримайте Chat ID: напишіть у групу будь-яке повідомлення, потім перейдіть на<br />
+                  <code className="bg-blue-100 px-1 rounded">https://api.telegram.org/bot{'<TOKEN>'}/getUpdates</code> і знайдіть <code>chat.id</code>
+                </li>
+                <li>Вставте токен і Chat ID нижче та натисніть <strong>Зберегти</strong></li>
+                <li>Натисніть <strong>Тест</strong> — у групі має з'явитись повідомлення</li>
+              </ol>
+            </div>
+
             <div>
               <label className="label">Bot Token</label>
-              <input className="input" value={config['telegram.bot_token'] || ''} onChange={e => setConfig({...config, 'telegram.bot_token': e.target.value})} placeholder="123456:ABC..." />
+              <input
+                className="input font-mono"
+                value={config['telegram.bot_token'] || ''}
+                onChange={e => setConfig({...config, 'telegram.bot_token': e.target.value})}
+                placeholder="123456789:AAF..."
+                autoComplete="off"
+              />
             </div>
             <div>
-              <label className="label">Chat ID групи</label>
-              <input className="input" value={config['telegram.group_chat_id'] || ''} onChange={e => setConfig({...config, 'telegram.group_chat_id': e.target.value})} placeholder="-1001234567890" />
+              <label className="label">Chat ID групи / каналу</label>
+              <input
+                className="input font-mono"
+                value={config['telegram.group_chat_id'] || ''}
+                onChange={e => setConfig({...config, 'telegram.group_chat_id': e.target.value})}
+                placeholder="-1001234567890"
+              />
+              <p className="text-xs text-gray-500 mt-1">
+                Для приватної групи Chat ID буде від'ємним числом (починається з -100...)
+              </p>
             </div>
+
             <div className="flex gap-3">
-              <button onClick={() => saveMutation.mutate(config)} className="btn-primary">Зберегти</button>
-              <button onClick={() => testTgMutation.mutate()} disabled={testTgMutation.isPending} className="btn-secondary">
-                {testTgMutation.isPending ? '...' : 'Тест повідомлення'}
+              <button
+                onClick={() => saveMutation.mutate(config)}
+                disabled={saveMutation.isPending}
+                className="btn-primary"
+              >
+                {saveMutation.isPending ? 'Зберігаю...' : 'Зберегти і застосувати'}
+              </button>
+              <button
+                onClick={() => testTgMutation.mutate()}
+                disabled={testTgMutation.isPending || !config['telegram.bot_token']}
+                className="btn-secondary"
+                title={!config['telegram.bot_token'] ? 'Спочатку збережіть токен' : ''}
+              >
+                {testTgMutation.isPending ? '...' : '📤 Тест повідомлення'}
               </button>
             </div>
+
+            {/* Bot commands info */}
+            {tgStatus?.running && (
+              <div className="bg-gray-50 border border-gray-200 rounded-lg p-3 text-sm text-gray-700">
+                <p className="font-semibold mb-2">Команди бота (для чергових):</p>
+                <ul className="space-y-1 font-mono text-xs">
+                  <li><code>/start</code> — привітання</li>
+                  <li><code>/link {'<email>'}</code> — прив'язати акаунт DutyShift до Telegram</li>
+                  <li><code>/today</code> — хто чергує сьогодні</li>
+                  <li><code>/schedule</code> — мої найближчі чергування</li>
+                  <li><code>/status</code> — змінити статус доступності</li>
+                </ul>
+              </div>
+            )}
           </div>
         )}
 

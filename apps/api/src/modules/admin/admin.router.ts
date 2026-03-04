@@ -3,7 +3,7 @@ import { authenticate, requireRole, AuthRequest } from '../../middleware/auth.mi
 import { prisma } from '../../config/prisma';
 import { UserRole } from '@prisma/client';
 import { emailService } from '../notifications/email.service';
-import { telegramService } from '../notifications/telegram.service';
+import { telegramService, initTelegramBot } from '../notifications/telegram.service';
 import { createAuditLog } from '../../middleware/audit.middleware';
 import { AuditCategory, AuditLevel } from '@prisma/client';
 import { addCurriClient } from '../curri/curri-events';
@@ -134,6 +134,13 @@ router.put('/config', async (req: AuthRequest, res: Response): Promise<void> => 
     userId: req.user!.id,
     description: `Оновлено системні налаштування: ${Object.keys(updates).join(', ')}`,
   });
+
+  // Restart Telegram bot if telegram settings changed
+  const telegramKeys = ['telegram.bot_token', 'telegram.group_chat_id'];
+  if (Object.keys(updates).some(k => telegramKeys.includes(k))) {
+    await initTelegramBot();
+  }
+
   res.json({ success: true, message: 'Налаштування збережено' });
 });
 
@@ -170,11 +177,35 @@ router.post('/test/email', async (req: AuthRequest, res: Response): Promise<void
 // Test Telegram
 router.post('/test/telegram', async (_req, res: Response): Promise<void> => {
   try {
+    // Ensure bot is running with latest config from DB
+    if (!telegramService.isRunning()) {
+      await initTelegramBot();
+    }
+    if (!telegramService.isRunning()) {
+      res.status(400).json({ success: false, message: 'Telegram не налаштований. Спочатку збережіть токен бота та ID чату.' });
+      return;
+    }
     await telegramService.sendTestMessage();
     res.json({ success: true, message: 'Тестове повідомлення надіслано' });
   } catch (err: unknown) {
     const error = err as Error;
     res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+// Telegram bot status
+router.get('/telegram-status', async (_req, res: Response): Promise<void> => {
+  try {
+    const running = telegramService.isRunning();
+    if (!running) {
+      res.json({ success: true, running: false, botInfo: null });
+      return;
+    }
+    const botInfo = await telegramService.getBotInfo();
+    res.json({ success: true, running: true, botInfo });
+  } catch (err: unknown) {
+    const error = err as Error;
+    res.json({ success: true, running: false, error: error.message });
   }
 });
 

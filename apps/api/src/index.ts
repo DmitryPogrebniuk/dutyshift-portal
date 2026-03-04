@@ -18,11 +18,8 @@ const start = async (): Promise<void> => {
     // Start cron jobs
     initScheduler();
 
-    // Start Telegram bot
-    if (config.telegram.botToken) {
-      initTelegramBot();
-    }
-
+    // Start Telegram bot (always try — reads token from DB or env)
+    await initTelegramBot();
     server.listen(config.port, '0.0.0.0', () => {
       logger.info(`✅ Server running on port ${config.port} [${config.nodeEnv}]`);
     });
